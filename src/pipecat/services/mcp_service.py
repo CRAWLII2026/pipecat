@@ -11,7 +11,7 @@ from collections.abc import Callable
 from contextlib import AsyncExitStack
 from typing import Any, TypeAlias
 
-import httpx2
+import httpx
 from loguru import logger
 
 from pipecat.adapters.schemas.function_schema import FunctionSchema
@@ -58,6 +58,7 @@ class MCPClient(BaseObject):
         server_params: ServerParameters,
         tools_filter: list[str] | None = None,
         tools_output_filters: dict[str, Callable[[Any], Any]] | None = None,
+        http_client_factory: Callable[..., httpx.AsyncClient] | None = None,
         **kwargs,
     ):
         """Initialize the MCP client with server parameters.
@@ -67,12 +68,19 @@ class MCPClient(BaseObject):
             tools_filter: Optional list of tool names to register. If None, all tools are registered.
             tools_output_filters: Optional dict mapping tool names to filter functions that process tool outputs.
                                   Each filter function receives the raw tool output (any type) and returns the processed output (any type).
+            http_client_factory: Optional factory for the HTTP client used by the
+                                  streamable-HTTP transport. Called as
+                                  ``http_client_factory(headers=..., timeout=...)`` and
+                                  must return a not-yet-entered ``httpx.AsyncClient``,
+                                  which this client then owns and closes. Defaults to
+                                  mcp's ``create_mcp_http_client``.
             **kwargs: Additional arguments passed to the parent BaseObject.
         """
         super().__init__(**kwargs)
         self._server_params = server_params
         self._tools_filter = tools_filter
         self._tools_output_filters = tools_output_filters or {}
+        self._http_client_factory = http_client_factory or create_mcp_http_client
         self._exit_stack: AsyncExitStack | None = None
         self._active_session: ClientSession | None = None
 
@@ -111,7 +119,10 @@ class MCPClient(BaseObject):
                 read_stream, write_stream = streams[0], streams[1]
             elif isinstance(self._server_params, SseServerParameters):
                 read_stream, write_stream = await exit_stack.enter_async_context(
-                    sse_client(**self._server_params.model_dump())
+                    sse_client(
+                        **self._server_params.model_dump(),
+                        httpx_client_factory=self._http_client_factory,
+                    )
                 )
             else:  # StreamableHttpParameters (validated in __init__)
                 def _seconds(value) -> float:
@@ -121,12 +132,19 @@ class MCPClient(BaseObject):
                         else value.total_seconds()
                     )
 
-                timeout = httpx2.Timeout(
+                # The Timeout must come from the same HTTPX package that
+                # mcp's `create_mcp_http_client` uses to build its
+                # AsyncClient: `httpx` under mcp 1.x (pinned `mcp<2`) and
+                # `httpx2` under mcp 2.x. The two Timeout classes are not
+                # interchangeable — a foreign Timeout is stored verbatim as
+                # each sub-timeout and later crashes inside
+                # `anyio.fail_after` ("float + Timeout") on connect.
+                timeout = httpx.Timeout(
                     _seconds(self._server_params.timeout),
                     read=_seconds(self._server_params.sse_read_timeout),
                 )
                 http_client = await exit_stack.enter_async_context(
-                    create_mcp_http_client(
+                    self._http_client_factory(
                         headers=self._server_params.headers,
                         timeout=timeout,
                     )
