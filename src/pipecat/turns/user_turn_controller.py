@@ -146,6 +146,11 @@ class UserTurnController(BaseObject):
         """Whether a user turn is currently active."""
         return self._user_turn
 
+    @property
+    def user_turn_strategies(self) -> UserTurnStrategies:
+        """The user turn strategies currently in effect."""
+        return self._user_turn_strategies
+
     async def force_user_turn_stop(self, *, enable_user_speaking_frames: bool = True):
         """Force the current user turn to stop.
 

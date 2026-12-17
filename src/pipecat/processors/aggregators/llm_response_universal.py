@@ -759,6 +759,11 @@ class LLMUserAggregator(LLMContextAggregator):
             self._vad_controller.add_event_handler("on_push_frame", self._on_push_frame)
             self._vad_controller.add_event_handler("on_broadcast_frame", self._on_broadcast_frame)
 
+    @property
+    def user_turn_controller(self) -> UserTurnController:
+        """The controller running this aggregator's user turn strategies."""
+        return self._user_turn_controller
+
     async def cleanup(self):
         """Clean up processor resources."""
         await super().cleanup()

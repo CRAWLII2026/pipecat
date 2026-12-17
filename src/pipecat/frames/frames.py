@@ -73,6 +73,11 @@ class Frame:
         metadata: Dictionary for arbitrary frame metadata.
         transport_source: Name of the transport source that created this frame.
         transport_destination: Name of the transport destination for this frame.
+        interruptible: Whether an interruption may drop this frame from a
+            processor queue or cancel it in flight. ``True`` by default; a
+            class declares ``interruptible: bool = field(default=False,
+            init=False)`` or mixes in ``UninterruptibleFrame`` to opt out,
+            and an instance can also be stamped post-construction.
     """
 
     id: int = field(init=False)
@@ -82,12 +87,19 @@ class Frame:
     metadata: dict[str, Any] = field(init=False)
     transport_source: str | None = field(init=False)
     transport_destination: str | None = field(init=False)
+    # ``UninterruptibleFrame`` (defined below) is the legacy marker mixin; it
+    # maps onto this flag so checks only ever read ``interruptible``. Subclasses
+    # may declare ``interruptible: bool = field(default=False, init=False)`` to
+    # opt out without the mixin.
+    interruptible: bool = field(default=True, init=False)
 
     def __post_init__(self):
         self.id: int = obj_id()
         self.name: str = f"{self.__class__.__name__}#{obj_count(self)}"
         self.pts: int | None = None
         self.broadcast_sibling_id: int | None = None
+        if isinstance(self, UninterruptibleFrame):
+            self.interruptible = False
         self.metadata: dict[str, Any] = {}
         self.transport_source: str | None = None
         self.transport_destination: str | None = None
