@@ -149,7 +149,7 @@ class SarvamLLMService(OpenAILLMService):
           reliability.
         """
         import time as _time
-        print(f"[LLM-TRACE] build_chat_completion_params called at {_time.time():.3f}", flush=True)
+        logger.trace(f"[LLM-TRACE] build_chat_completion_params called at {_time.time():.3f}")
         self._validate_tool_parameters(params_from_context)
 
         params = super().build_chat_completion_params(params_from_context)
@@ -175,7 +175,7 @@ class SarvamLLMService(OpenAILLMService):
         ):
             params["reasoning_effort"] = self._settings.reasoning_effort
 
-        print(f"[LLM-TRACE] build_chat_completion_params done, model={params.get('model')}", flush=True)
+        logger.trace(f"[LLM-TRACE] build_chat_completion_params done, model={params.get('model')}")
         return params
 
     async def get_chat_completions(self, context):
